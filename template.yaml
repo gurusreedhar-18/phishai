@@ -1,0 +1,213 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: PhishGuard AI - Serverless Backend
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 30
+    Environment:
+      Variables:
+        USERS_TABLE: !Ref UsersTable
+        HISTORY_TABLE: !Ref HistoryTable
+
+Resources:
+  # DynamoDB Tables
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: phishguard-users
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: email
+          KeyType: HASH
+
+  HistoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: phishguard-url-history
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: user_email
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+      KeySchema:
+        - AttributeName: user_email
+          KeyType: HASH
+        - AttributeName: created_at
+          KeyType: RANGE
+
+  # Lambda Functions
+  RegisterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: phishguard-register
+      Handler: register.lambda_handler
+      CodeUri: cloud/lambda/
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: arn:aws:secretsmanager:us-east-1:976193236457:secret:opencrm/frappe-api-key-iQgSaZ
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /register
+            Method: POST
+            ApiId: !Ref HttpApi
+
+  VerifyOtpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: phishguard-verify-otp
+      Handler: verify_otp.lambda_handler
+      CodeUri: cloud/lambda/
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /verify-otp
+            Method: POST
+            ApiId: !Ref HttpApi
+
+  PredictFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: phishguard-predict
+      Handler: predict.lambda_handler
+      CodeUri: cloud/lambda/
+      MemorySize: 512
+      Layers:
+        - !Ref MLLayer
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HistoryTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /predict
+            Method: POST
+            ApiId: !Ref HttpApi
+
+  HistoryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: phishguard-history
+      Handler: history.lambda_handler
+      CodeUri: cloud/lambda/
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HistoryTable
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            Path: /history
+            Method: GET
+            ApiId: !Ref HttpApi
+        Delete:
+          Type: HttpApi
+          Properties:
+            Path: /history
+            Method: DELETE
+            ApiId: !Ref HttpApi
+
+  # Lambda Layer for ML model
+  MLLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: phishguard-ml-layer
+      ContentUri: lambda-layer/
+      CompatibleRuntimes:
+        - python3.11
+
+  # HTTP API
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - POST
+          - GET
+          - DELETE
+          - OPTIONS
+
+  # S3 Bucket for Frontend
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub phishguard-frontend-${AWS::AccountId}
+
+  # CloudFront Distribution
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !Ref OAC
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+        PriceClass: PriceClass_100
+
+  OAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: phishguard-oac
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  CloudFrontUrl:
+    Value: !Sub https://${CloudFrontDistribution.DomainName}
+  FrontendBucket:
+    Value: !Ref FrontendBucket

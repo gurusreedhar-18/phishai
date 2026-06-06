@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard - PhishGuard AI</title>
+    <style>
+        body { font-family:Arial; background:linear-gradient(135deg,#74ebd5,#9face6); margin:0; }
+        .navbar { background:linear-gradient(90deg,#4facfe,#00f2fe); color:white; padding:15px; font-weight:bold; display:flex; justify-content:space-between; }
+        .navbar a { color:white; cursor:pointer; text-decoration:underline; }
+        .container { padding:20px; max-width:800px; margin:auto; }
+        .card { background:rgba(255,255,255,0.9); padding:20px; margin-bottom:20px; border-radius:15px; box-shadow:0 8px 20px rgba(0,0,0,0.2); }
+        button { padding:8px 12px; background:linear-gradient(45deg,#4facfe,#00f2fe); color:white; border:none; border-radius:8px; cursor:pointer; }
+        input[type=text] { padding:8px; width:70%; border-radius:8px; border:1px solid #ccc; }
+        .progress-container { width:100%; height:20px; background:#ddd; border-radius:10px; overflow:hidden; margin-top:10px; }
+        .progress-bar { height:100%; background:linear-gradient(90deg,#4facfe,#00f2fe); }
+        table { width:100%; border-collapse:collapse; margin-top:10px; }
+        th,td { border:1px solid #ddd; padding:8px; text-align:left; }
+        .phishing { color:#ff4d4d; font-weight:bold; }
+        .safe { color:#2ecc71; font-weight:bold; }
+        #result { margin-top:10px; font-size:18px; font-weight:bold; }
+    </style>
+</head>
+<body>
+
+<div class="navbar">
+    <span>Welcome, <span id="userName"></span></span>
+    <a onclick="logout()">Logout</a>
+</div>
+
+<div class="container">
+    <div class="card">
+        <h3>API Key</h3>
+        <input type="text" id="apiKey" readonly style="width:70%;">
+        <button onclick="navigator.clipboard.writeText(document.getElementById('apiKey').value)">Copy</button>
+    </div>
+
+    <div class="card">
+        <h3>Usage</h3>
+        <p><span id="used">0</span> / 100</p>
+        <div class="progress-container"><div class="progress-bar" id="progressBar"></div></div>
+        <p>Remaining: <span id="remaining">100</span></p>
+    </div>
+
+    <div class="card">
+        <h3>Check URL</h3>
+        <input type="text" id="urlInput" placeholder="Enter URL to check">
+        <button onclick="checkURL()">Check</button>
+        <p id="result"></p>
+    </div>
+
+    <div class="card">
+        <h3>History</h3>
+        <button onclick="clearHistory()">Clear History</button>
+        <table>
+            <thead><tr><th>URL</th><th>Result</th><th>Time</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+const token = localStorage.getItem('phishguard_token');
+const user = JSON.parse(localStorage.getItem('phishguard_user') || '{}');
+
+if (!token) window.location.href = 'login.html';
+
+document.getElementById('userName').textContent = user.name || user.email;
+document.getElementById('apiKey').value = user.api_key || '';
+updateUsage(user.requests_made || 0);
+loadHistory();
+
+function updateUsage(used) {
+    document.getElementById('used').textContent = used;
+    document.getElementById('remaining').textContent = 100 - used;
+    document.getElementById('progressBar').style.width = used + '%';
+}
+
+async function checkURL() {
+    const url = document.getElementById('urlInput').value.trim();
+    if (!url) return;
+    const res = await fetch(API_BASE + '/predict', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Authorization': token},
+        body: JSON.stringify({url})
+    });
+    const data = await res.json();
+    if (!res.ok) { document.getElementById('result').textContent = data.error; return; }
+
+    const el = document.getElementById('result');
+    el.textContent = data.result === 'Phishing' ? 'Phishing 🚨' : 'Legitimate ✅';
+    el.className = data.result === 'Phishing' ? 'phishing' : 'safe';
+    updateUsage(100 - data.remaining);
+    loadHistory();
+}
+
+async function loadHistory() {
+    const res = await fetch(API_BASE + '/history', {
+        headers: {'Authorization': token}
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const tbody = document.getElementById('historyBody');
+    tbody.innerHTML = data.history.map(h =>
+        `<tr><td>${h.url}</td><td class="${h.result === 'Phishing' ? 'phishing' : 'safe'}">${h.result}</td><td>${h.created_at}</td></tr>`
+    ).join('');
+}
+
+async function clearHistory() {
+    await fetch(API_BASE + '/history', {method: 'DELETE', headers: {'Authorization': token}});
+    loadHistory();
+}
+
+function logout() {
+    localStorage.clear();
+    window.location.href = 'login.html';
+}
+</script>
+</body>
+</html>

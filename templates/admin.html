@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Dashboard</title>
+    <style>
+        body{
+            font-family: Arial;
+            background:#f4f6f9;
+            padding:20px;
+        }
+
+        table{
+            width:100%;
+            border-collapse:collapse;
+            background:white;
+        }
+
+        table,th,td{
+            border:1px solid #ddd;
+        }
+
+        th{
+            background:#4facfe;
+            color:white;
+        }
+
+        th,td{
+            padding:10px;
+            text-align:center;
+        }
+
+        .card{
+            background:white;
+            padding:20px;
+            margin-bottom:20px;
+            border-radius:10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>PhishGuard AI Admin Dashboard</h1>
+
+    <h3>Total Users: {{ total_users }}</h3>
+
+    <h3>Total URLs Checked: {{ total_urls }}</h3>
+
+    <h3>Phishing URLs: {{ phishing }}</h3>
+
+    <h3>Legitimate URLs: {{ safe }}</h3>
+</div>
+
+<div class="card">
+
+    <h2>Registered Users</h2>
+
+    <table>
+
+        <tr>
+            <th>ID</th>
+            <th>Username</th>
+            <th>API Key</th>
+            <th>Requests Made</th>
+        </tr>
+
+        {% for user in users %}
+        <tr>
+            <td>{{ user.id }}</td>
+            <td>{{ user.username }}</td>
+            <td>{{ user.api_key }}</td>
+            <td>{{ user.requests_made }}</td>
+        </tr>
+        {% endfor %}
+
+    </table>
+
+</div>
+
+</body>
+</html>
+
+
+
+
+<h2>Registered Users</h2>
+
+<table border="1">
+
+<tr>
+    <th>ID</th>
+    <th>Username</th>
+    <th>API Key</th>
+    <th>Requests Made</th>
+</tr>
+
+{% for user in users %}
+<tr>
+    <td>{{ user.id }}</td>
+    <td>{{ user.username }}</td>
+    <td>{{ user.api_key }}</td>
+    <td>{{ user.requests_made }}</td>
+</tr>
+{% endfor %}
+
+</table>

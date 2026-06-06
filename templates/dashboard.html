@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PhishGuard Dashboard</title>
+
+    <style>
+        body {
+            font-family: Arial;
+            background: linear-gradient(135deg, #74ebd5, #9face6);
+            margin: 0;
+        }
+
+        .navbar {
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            color: white;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .container {
+            padding: 20px;
+        }
+
+        .card {
+            background: rgba(255,255,255,0.95);
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 15px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            color: white;
+            background: linear-gradient(45deg,#4facfe,#00f2fe);
+        }
+
+        input {
+            padding: 10px;
+            width: 70%;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+        }
+
+        .progress-container {
+            width: 100%;
+            height: 20px;
+            background: #ddd;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg,#4facfe,#00f2fe);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            margin-top: 10px;
+        }
+
+        table, th, td {
+            border: 1px solid #ddd;
+        }
+
+        th {
+            background: #4facfe;
+            color: white;
+        }
+
+        th, td {
+            padding: 10px;
+            text-align: center;
+        }
+
+        .safe {
+            color: green;
+            font-weight: bold;
+        }
+
+        .phishing {
+            color: red;
+            font-weight: bold;
+        }
+
+        .result-box {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .safe-box {
+            background: #d4edda;
+            color: green;
+        }
+
+        .phishing-box {
+            background: #f8d7da;
+            color: red;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="navbar">
+    Welcome, {{ username }}
+
+    <span style="float:right;">
+        <a href="/admin">
+            <button>Admin Dashboard</button>
+        </a>
+
+        <a href="/logout">
+            <button>Logout</button>
+        </a>
+    </span>
+</div>
+
+<div class="container">
+
+    <!-- API KEY -->
+    <div class="card">
+        <h3>Your API Key</h3>
+
+        <input
+            type="text"
+            value="{{ api_key }}"
+            id="apiKey"
+            readonly
+        >
+
+        <button onclick="copyKey()">
+            Copy
+        </button>
+    </div>
+
+    <!-- USAGE -->
+    <div class="card">
+        <h3>Usage Statistics</h3>
+
+        <p>
+            Used: {{ used }} / 100
+        </p>
+
+        <div class="progress-container">
+            <div
+                class="progress-bar"
+                style="width: {{ used }}%;"
+            >
+            </div>
+        </div>
+
+        <p>
+            Remaining: {{ remaining }}
+        </p>
+    </div>
+
+    <!-- URL CHECKER -->
+    <div class="card">
+        <h3>Check URL</h3>
+
+        <form action="/test-url" method="POST">
+
+            <input
+                type="text"
+                name="url"
+                placeholder="Enter URL"
+                required
+            >
+
+            <button type="submit">
+                Check
+            </button>
+
+        </form>
+
+        {% if result %}
+        <div class="result-box {% if 'Phishing' in result %}phishing-box{% else %}safe-box{% endif %}">
+            {{ result }}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- HISTORY -->
+    <div class="card">
+
+        <h3>Scan History</h3>
+
+        <a href="/clear-history">
+            <button>Clear History</button>
+        </a>
+
+        <table>
+
+            <tr>
+                <th>URL</th>
+                <th>Result</th>
+                <th>Date & Time</th>
+            </tr>
+
+            {% for item in history %}
+            <tr>
+
+                <td>
+                    {{ item.url }}
+                </td>
+
+                <td>
+                    {% if 'Phishing' in item.result %}
+                    <span class="phishing">
+                        {{ item.result }}
+                    </span>
+                    {% else %}
+                    <span class="safe">
+                        {{ item.result }}
+                    </span>
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if item.created_at %}
+                        {{ item.created_at.strftime('%d-%m-%Y %H:%M') }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+
+            </tr>
+            {% endfor %}
+
+        </table>
+
+    </div>
+
+</div>
+
+<script>
+function copyKey() {
+
+    let copyText =
+        document.getElementById("apiKey");
+
+    copyText.select();
+
+    document.execCommand("copy");
+
+    alert("API Key Copied!");
+}
+</script>
+
+</body>
+</html>
+
+
+
+{% if confidence %}
+<p>
+    Confidence Score:
+    <b>{{ confidence }}%</b>
+</p>
+{% endif %}
